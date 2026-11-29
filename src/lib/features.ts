@@ -40,8 +40,8 @@ export async function teamHasFeature(teamId: string, feature: TeamFeatureKey): P
  * requireTeamAccess plus a per-team premium check (game film). A team that hasn't been given the
  * feature is sent back to its roster, so a typed-in URL or a stale page can never use it.
  */
-export async function requireTeamAddOn(teamId: string, feature: TeamFeatureKey) {
-  const access = await requireTeamAccess(teamId);
+export async function requireTeamAddOn(teamId: string, feature: TeamFeatureKey, opts?: { allowReadOnly?: boolean }) {
+  const access = await requireTeamAccess(teamId, opts);
   if (!(await teamHasFeature(teamId, feature))) redirect(`/teams/${teamId}/roster`);
   return access;
 }

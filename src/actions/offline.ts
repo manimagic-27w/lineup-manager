@@ -22,7 +22,7 @@ const LOOK_BACK_DAYS = 2;
  */
 export async function getOfflineSnapshot(teamId: string): Promise<OfflineTeamSnapshot> {
   const id = z.string().uuid().parse(teamId);
-  const { team, orgId } = await requireTeamAccess(id);
+  const { team, orgId } = await requireTeamAccess(id, { allowReadOnly: true });
 
   const since = new Date(Date.now() - LOOK_BACK_DAYS * 86_400_000).toISOString().slice(0, 10);
   const upcoming = await db

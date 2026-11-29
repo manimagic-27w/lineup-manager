@@ -1,13 +1,16 @@
 "use server";
 
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { teams, teamCoaches, statCategories, DEFAULT_STAT_CATEGORIES, STAT_SET_VERSION, TEAM_TYPES } from "@/lib/db/schema";
 import { requireOrgAdmin, requireOrgSession, requireTeamAccess } from "@/lib/auth";
 import { reconcileMyPendingAssignments } from "@/actions/coaches";
 import { logActivity } from "@/lib/activity";
+import { getSubscription } from "@/lib/billing";
+import { canAddTeam } from "@/lib/billing-plan";
 import { THEMES } from "@/lib/utils";
 
 const THEME_KEYS = THEMES.map((t) => t.key) as [string, ...string[]];
@@ -50,6 +53,11 @@ export async function createTeam(formData: FormData) {
     theme: formData.get("theme") || "green",
     teamType: formData.get("teamType") || "travel",
   });
+
+  // The plan decides how many teams: 1 for an individual coach, 12 for a club (older clubs: no limit).
+  const sub = await getSubscription(session.orgId);
+  const [{ n: teamCount }] = await db.select({ n: sql<number>`count(*)::int` }).from(teams).where(eq(teams.orgId, session.orgId));
+  if (!canAddTeam((sub?.plan as "individual" | "club" | "comped" | undefined) ?? null, teamCount)) redirect("/billing?notice=team-limit");
 
   const [team] = await db
     .insert(teams)

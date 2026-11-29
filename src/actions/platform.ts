@@ -7,7 +7,7 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { getAppUrl } from "@/lib/app-url";
 import { and, eq, sql } from "drizzle-orm";
-import { clubFeatures, clubSettings, teamFeatures, teams, CLUB_FEATURES, TEAM_FEATURES, TEAM_GENDERS } from "@/lib/db/schema";
+import { clubFeatures, clubSettings, clubSubscriptions, teamFeatures, teams, CLUB_FEATURES, TEAM_FEATURES, TEAM_GENDERS } from "@/lib/db/schema";
 import { requirePlatformAdmin } from "@/lib/platform";
 import { DATABASE_UPDATES } from "@/lib/db-updates";
 
@@ -208,6 +208,26 @@ export async function setClubFeature(formData: FormData) {
   }
   revalidatePath("/platform");
   go("notice", `${label} ${enabled === "true" ? "enabled" : "disabled"}.`);
+}
+
+/**
+ * Gives a club (or an individual coach) free access with no team limit - for friends, trials you
+ * extend by hand, or support cases. A club with no subscription row is already free; this is for
+ * accounts that signed up and are on a paid plan. It does not cancel anything in Stripe, so cancel
+ * their subscription there too if they were already paying.
+ */
+export async function compClub(formData: FormData) {
+  const { userId } = await requirePlatformAdmin();
+  const orgId = z.string().min(1).parse(formData.get("orgId"));
+  await db
+    .insert(clubSubscriptions)
+    .values({ orgId, plan: "comped", status: "active", createdBy: userId })
+    .onConflictDoUpdate({
+      target: clubSubscriptions.orgId,
+      set: { plan: "comped", status: "active", lapsedAt: null, cancelAtPeriodEnd: false, updatedAt: new Date() },
+    });
+  revalidatePath("/platform");
+  go("notice", "That account now has complimentary access.");
 }
 
 const TEAM_FEATURE_KEYS = TEAM_FEATURES.map((f) => f.key) as [string, ...string[]];

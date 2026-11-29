@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { DEMO_STEPS, REQUEST_ACCESS_HREF, adjacentStep } from "@/lib/marketing";
+import { DEMO_STEPS, adjacentStep } from "@/lib/marketing";
 import { DEMO_SCREENS } from "@/components/marketing/demo-screens";
 import { cn } from "@/lib/utils";
 
@@ -109,12 +109,12 @@ export function DemoTour({ initialStep = 0 }: { initialStep?: number }) {
               &larr; Back
             </button>
             {isLast ? (
-              <a
-                href={REQUEST_ACCESS_HREF}
+              <Link
+                href="/sign-up"
                 className="rounded-md bg-brand-orange px-4 py-2 text-sm font-medium text-white hover:bg-brand-orange-light"
               >
-                Request an invite
-              </a>
+                Start your free trial
+              </Link>
             ) : (
               <button
                 type="button"

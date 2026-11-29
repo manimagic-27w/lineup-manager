@@ -1,10 +1,13 @@
 import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { db } from "./db";
 import { teamCoaches, teams } from "./db/schema";
 import { getClubGender } from "./club";
+import { getOrgAccess } from "./billing";
+import { isPlatformAdminId } from "./platform-admin";
 
 /**
  * Authorization model (replaces the old Hub Sheet's Admins/Coaches tabs entirely):
@@ -32,12 +35,27 @@ export async function isCurrentUserOrgAdmin() {
   return session.has({ role: "org:admin" });
 }
 
+/**
+ * Read-only mode for a lapsed subscription. Every change to the data goes through a server action,
+ * and Next marks those requests with a `next-action` header - so one check here covers them all,
+ * while page loads (which carry no such header) keep working so a lapsed club can still look at
+ * everything. Platform admins are exempt. Actions that only READ data for the signed-in coach (the
+ * offline snapshot, film download links) pass `allowReadOnly`. Sends the coach to the billing page.
+ */
+async function enforceWritable(orgId: string, userId: string, allowReadOnly: boolean | undefined) {
+  if (allowReadOnly) return;
+  if (isPlatformAdminId(userId, process.env.PLATFORM_ADMIN_USER_IDS)) return;
+  if (!(await headers()).has("next-action")) return;
+  if ((await getOrgAccess(orgId)) !== "full") redirect("/billing?notice=readonly");
+}
+
 /** Requires a signed-in user who is an `org:admin` of their active club. */
 export async function requireOrgAdmin() {
   const session = await requireOrgSession();
   if (!session.has({ role: "org:admin" })) {
     redirect("/");
   }
+  await enforceWritable(session.orgId, session.userId, false);
   return session;
 }
 
@@ -84,10 +102,11 @@ export async function checkTeamAccess(teamId: string) {
  * Redirects to the dashboard if the team doesn't exist, belongs to a different club, or the
  * caller has no access.
  */
-export async function requireTeamAccess(teamId: string) {
+export async function requireTeamAccess(teamId: string, opts?: { allowReadOnly?: boolean }) {
   const access = await checkTeamAccess(teamId);
   if (!access) {
     redirect("/");
   }
+  await enforceWritable(access.orgId, access.userId, opts?.allowReadOnly);
   return access;
 }

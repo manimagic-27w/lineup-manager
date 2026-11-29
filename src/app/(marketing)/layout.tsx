@@ -44,8 +44,11 @@ export default async function MarketingLayout({ children }: { children: React.Re
             <Link href="/guides/coach-quick-start.pdf" target="_blank" rel="noopener noreferrer" className="hover:text-brand-blue">
               Coaches quick start
             </Link>
+            <Link href="/#pricing" className="hover:text-brand-blue">
+              Pricing
+            </Link>
             <a href={REQUEST_ACCESS_HREF} className="hover:text-brand-blue">
-              Request an invite
+              Contact us
             </a>
           </span>
         </div>

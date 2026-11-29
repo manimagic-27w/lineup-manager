@@ -565,6 +565,51 @@ export const parentClips = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Billing                                                             */
+/* ------------------------------------------------------------------ */
+
+// One row per paid account (a club or an individual coach - both are a Clerk organization). No row =
+// a club that existed before billing: full access, no team limit. Written by the Stripe webhook and
+// the checkout success page; see lib/billing-plan.ts for the access rules.
+export const clubSubscriptions = pgTable(
+  "club_subscriptions",
+  {
+    orgId: text("org_id").primaryKey(), // Clerk organization id
+    plan: text("plan").notNull(), // "individual" | "club" | "comped"
+    status: text("status").notNull().default("incomplete"), // see SubStatus in lib/billing-plan.ts
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+    // When the subscription stopped being good (canceled / unpaid). Starts the read-only window.
+    lapsedAt: timestamp("lapsed_at", { withTimezone: true }),
+    // Set when an individual coach moved their teams into a club (their own plan is then canceled).
+    mergedIntoOrgId: text("merged_into_org_id"),
+    createdBy: text("created_by").notNull(), // Clerk user id of whoever signed up
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("club_subscriptions_customer_idx").on(t.stripeCustomerId), index("club_subscriptions_sub_idx").on(t.stripeSubscriptionId)],
+);
+
+// A club admin's invitation for an individual coach to move their team(s) into the club. The Clerk
+// organization invitation (email) is what lets the coach join; this row is what authorises the move.
+export const mergeInvites = pgTable(
+  "merge_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clubOrgId: text("club_org_id").notNull(),
+    email: text("email").notNull(), // lower-case
+    invitedBy: text("invited_by").notNull(), // Clerk user id of the club admin
+    status: text("status").notNull().default("pending"), // "pending" | "accepted" | "revoked"
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  },
+  (t) => [index("merge_invites_email_idx").on(t.email), index("merge_invites_club_idx").on(t.clubOrgId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Activity log                                                        */
 /* ------------------------------------------------------------------ */
 

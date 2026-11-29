@@ -111,7 +111,7 @@ export async function finishFilm(teamId: string, filmId: string, partCount: numb
 
 /** A short-lived download link for one clip (never lasting past the film's 24 hours). */
 export async function getFilmDownloadUrl(teamId: string, filmId: string, partNo: number): Promise<{ ok: true; url: string } | Failure> {
-  await requireTeamAddOn(teamId, FEATURE);
+  await requireTeamAddOn(teamId, FEATURE, { allowReadOnly: true }); // only reads, so a lapsed (read-only) club can still download
   const film = await findFilm(teamId, filmId);
   if (!film || film.status !== "ready" || !film.expiresAt || film.expiresAt.getTime() <= Date.now()) {
     return { ok: false, error: "This film has expired and been erased." };

@@ -5,9 +5,10 @@ import { UserButton } from "@clerk/nextjs";
 import { Logo } from "@/components/logo";
 import { SubmitButton } from "@/components/submit-button";
 import { OpenClubButton } from "@/components/open-club-button";
-import { applyDatabaseUpdates, createClub, inviteClubAdmin, resendClubInvitation, revokeClubInvitation, setClubFeature, setTeamFeature } from "@/actions/platform";
+import { applyDatabaseUpdates, compClub, createClub, inviteClubAdmin, resendClubInvitation, revokeClubInvitation, setClubFeature, setTeamFeature } from "@/actions/platform";
 import { db } from "@/lib/db";
-import { clubFeatures, clubSettings, teamFeatures, teams, CLUB_FEATURES, TEAM_FEATURES, TEAM_GENDERS } from "@/lib/db/schema";
+import { clubFeatures, clubSettings, clubSubscriptions, teamFeatures, teams, CLUB_FEATURES, TEAM_FEATURES, TEAM_GENDERS } from "@/lib/db/schema";
+import { PLANS } from "@/lib/billing-plan";
 import { isCurrentUserPlatformAdmin, requirePlatformAdmin } from "@/lib/platform";
 import { ParentClipsManager } from "@/components/parent-clips-manager";
 import { listAllParentClips, type CoachClipDTO } from "@/actions/parent-clips";
@@ -47,14 +48,16 @@ export default async function PlatformPage({
   const params = await searchParams;
   const clerk = await clerkClient();
 
-  const [{ data: orgs }, settings, teamRows, featureRows, teamFeatureRows, allClips] = await Promise.all([
+  const [{ data: orgs }, settings, teamRows, featureRows, teamFeatureRows, allClips, subRows] = await Promise.all([
     clerk.organizations.getOrganizationList({ limit: 100, orderBy: "name", includeMembersCount: true }),
     db.select().from(clubSettings),
     db.select({ id: teams.id, orgId: teams.orgId, name: teams.name }).from(teams).orderBy(teams.name),
     db.select().from(clubFeatures),
     db.select().from(teamFeatures),
     listAllParentClips().catch(() => [] as CoachClipDTO[]), // before migration 0025 runs the table doesn't exist yet
+    db.select().from(clubSubscriptions).catch(() => [] as (typeof clubSubscriptions.$inferSelect)[]), // before migration 0026
   ]);
+  const subByOrg = new Map(subRows.map((r) => [r.orgId, r]));
   const clipsByTeam = new Map<string, CoachClipDTO[]>();
   for (const c of allClips) {
     if (!clipsByTeam.has(c.teamId)) clipsByTeam.set(c.teamId, []);
@@ -197,6 +200,23 @@ export default async function PlatformPage({
                     </div>
                     {isAdmin && <OpenClubButton orgId={o.id} />}
                   </div>
+
+                  {(() => {
+                    const sub = subByOrg.get(o.id);
+                    if (!sub) return <p className="text-xs text-slate-500">Plan: complimentary (existing club, no billing)</p>;
+                    const label = sub.plan === "comped" ? "Complimentary" : `${PLANS[sub.plan as "individual" | "club"].label} (${sub.mergedIntoOrgId ? "moved into a club" : sub.status.replace("_", " ")})`;
+                    return (
+                      <form action={compClub} className="flex flex-wrap items-center gap-2">
+                        <input type="hidden" name="orgId" value={o.id} />
+                        <span className="text-xs text-slate-600">Plan: {label}</span>
+                        {sub.plan !== "comped" && (
+                          <SubmitButton variant="secondary" pendingLabel="Saving…">
+                            Make complimentary
+                          </SubmitButton>
+                        )}
+                      </form>
+                    );
+                  })()}
 
                   <div className="flex flex-wrap items-center gap-2 rounded-md bg-slate-50 px-3 py-2">
                     <span className="text-xs font-medium text-slate-500">Premium</span>

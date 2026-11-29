@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useOrganizationList } from "@clerk/nextjs";
 
 /**
@@ -79,6 +80,35 @@ export function SelectOrgClient() {
   }
 
   const hasAnyOptions = userMemberships.count > 0 || userInvitations.count > 0;
+
+  // A brand-new coach (no club, no invitation): start their own account.
+  if (!hasAnyOptions) {
+    return (
+      <div className="w-full max-w-xl space-y-6 text-center">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Welcome! Let&apos;s set you up</h1>
+          <p className="mt-1 text-slate-600">Try it free for 30 days. Choose how you&apos;ll use Lineup Manager.</p>
+        </div>
+        <div className="grid gap-3 text-left sm:grid-cols-2">
+          <Link href="/start?plan=individual" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md">
+            <span className="block text-sm font-semibold text-slate-900">I&apos;m an individual coach</span>
+            <span className="mt-1 block text-lg font-semibold text-slate-900">
+              $30<span className="text-sm font-normal text-slate-500"> / year</span>
+            </span>
+            <span className="mt-1 block text-xs text-slate-600">One team. If your club joins later, you can move your team into it.</span>
+          </Link>
+          <Link href="/start?plan=club" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md">
+            <span className="block text-sm font-semibold text-slate-900">I&apos;m setting up a club</span>
+            <span className="mt-1 block text-lg font-semibold text-slate-900">
+              $300<span className="text-sm font-normal text-slate-500"> / year</span>
+            </span>
+            <span className="mt-1 block text-xs text-slate-600">Up to 12 teams and all of your coaches.</span>
+          </Link>
+        </div>
+        <p className="text-sm text-slate-500">Were you invited to a club? Open the invitation email and use the same address you signed up with.</p>
+      </div>
+    );
+  }
 
   return (
     <>

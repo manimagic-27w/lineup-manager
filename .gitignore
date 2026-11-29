@@ -41,3 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 *.bak
+
+# leftover copy of node_modules from moving computers - safe to delete
+node_modules_old/

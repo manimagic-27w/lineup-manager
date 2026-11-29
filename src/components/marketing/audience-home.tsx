@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { REQUEST_ACCESS_HREF, type Audience, type DemoStepId } from "@/lib/marketing";
+import { type Audience, type DemoStepId } from "@/lib/marketing";
+import { PLANS, TRIAL_DAYS, formatPrice } from "@/lib/billing-plan";
 import { cn } from "@/lib/utils";
 
 type Content = {
@@ -127,12 +128,12 @@ export function AudienceHome({ initialAudience }: { initialAudience: Audience })
             >
               See how it works
             </Link>
-            <a
-              href={REQUEST_ACCESS_HREF}
+            <Link
+              href="/sign-up"
               className="rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50"
             >
-              Request an invite
-            </a>
+              Start your free trial
+            </Link>
           </div>
           <p className="mt-3 text-xs text-slate-500">
             Already on the app?{" "}
@@ -180,6 +181,35 @@ export function AudienceHome({ initialAudience }: { initialAudience: Audience })
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      <section id="pricing" className="mx-auto w-full max-w-4xl px-4 py-14 sm:px-6">
+        <h2 className="text-center text-2xl font-bold text-slate-900">Simple yearly pricing</h2>
+        <p className="mt-2 text-center text-slate-600">
+          Try it free for {TRIAL_DAYS} days. A card is needed to start and you can cancel any time before the trial ends.
+        </p>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          {(["individual", "club"] as const).map((key) => (
+            <div key={key} className="flex flex-col rounded-lg border border-slate-200 bg-white p-6 text-left shadow-sm">
+              <h3 className="text-base font-semibold text-slate-900">{PLANS[key].label}</h3>
+              <p className="mt-2 text-3xl font-bold text-slate-900">
+                {formatPrice(PLANS[key].priceCents)}
+                <span className="text-base font-normal text-slate-500"> / year</span>
+              </p>
+              <p className="mt-2 flex-1 text-sm text-slate-600">
+                {key === "individual"
+                  ? "For a coach with one team. If your club signs up later, you can move your team into it and get a refund for the unused time."
+                  : `For a club: up to ${PLANS.club.teamLimit} teams, any number of coaches, and a club admin who manages it all.`}
+              </p>
+              <Link
+                href={`/sign-up?plan=${key}`}
+                className="mt-5 rounded-md bg-brand-orange px-4 py-2 text-center text-sm font-semibold text-white hover:bg-brand-orange-light"
+              >
+                Start your free trial
+              </Link>
+            </div>
+          ))}
         </div>
       </section>
 

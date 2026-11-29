@@ -3,7 +3,7 @@
  * Kept free of React so the ordering/lookup rules are covered by plain unit tests.
  */
 
-/** Where "Request an invite" goes until club sign-up and payment are decided. */
+/** Contact address for the "Contact us" links (sign-up itself is self-serve now). */
 export const REQUEST_ACCESS_EMAIL = "support@lacrosselineupmanager.com";
 export const REQUEST_ACCESS_HREF = `mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent(
   "Lineup Manager invite request"

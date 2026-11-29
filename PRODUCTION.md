@@ -103,3 +103,36 @@ lifecycle rule. One-time setup:
 Limits (constants in `src/lib/clip-plan.ts`): 500 MB per clip, 100 clips per game or tournament,
 25 GB per team. Coaches can delete any clip from the Games tab; deleting a game or tournament erases its clips.
 Until step 5 is done the parents' page says clip uploads aren't set up yet.
+
+## Paid accounts (Stripe)
+Coaches sign up themselves and pay through Stripe Checkout:
+- **Individual coach** - $30 / year, 1 team.
+- **Club** - $300 / year, up to 12 teams, any number of coaches.
+- Both start with a **30-day free trial** (card required; charged when the trial ends unless canceled).
+- If a subscription ends (canceled, or the card keeps failing) the account is **read-only for 30 days**
+  (everything can be viewed and exported, nothing can be changed), then **locked** until renewed.
+  Nothing is ever deleted.
+- Clubs that existed before billing have no subscription row and keep full access with no team limit.
+  A platform admin can also click **Make complimentary** on any club at /platform.
+- A club admin can invite an individual coach to **merge**: the coach moves their team into the club
+  (Billing page -> "Bring in an individual coach"), and their own plan is canceled with a refund of the unused time.
+
+Constants and rules live in `src/lib/billing-plan.ts` (prices, team limits, trial and read-only days).
+
+One-time setup:
+1. Create a Stripe account (stripe.com) and stay in **Test mode** at first.
+2. Developers -> API keys -> copy the **Secret key** (`sk_test_...`) into Vercel as `STRIPE_SECRET_KEY`.
+3. Developers -> Webhooks -> **Add endpoint**: `https://lacrosselineupmanager.com/api/stripe/webhook`, events
+   `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted`. Copy its **Signing secret** (`whsec_...`) into Vercel as `STRIPE_WEBHOOK_SECRET`.
+4. Settings -> Billing -> **Customer portal** -> activate it (let customers update their card, see invoices and
+   cancel; cancel at the end of the billing period).
+5. (Optional) Product catalog: create yearly prices of $30 and $300 and put their ids in `STRIPE_PRICE_INDIVIDUAL` /
+   `STRIPE_PRICE_CLUB`. Without them the app creates the prices itself from the built-in amounts.
+6. Run `npm install` (adds the `stripe` package), then `npm run db:push` (or the platform page's **Update database**
+   button) for the `club_subscriptions` and `merge_invites` tables (migration 0026). Redeploy.
+7. Try it: sign up with a new email, choose a plan, pay with the test card `4242 4242 4242 4242` (any future date, any CVC).
+   You should land back in the app and see the account under Billing. Cancel it from "Manage billing" to see the read-only banner.
+8. Clerk -> Organizations -> make sure the default **membership limit** is high enough for clubs (Clerk's default is small).
+9. Going live: switch Stripe to live mode, create the live webhook endpoint, and replace the two env vars with the live
+   `sk_live_...` key and the live signing secret. Sales tax is not handled yet (Stripe Tax can be added later).
