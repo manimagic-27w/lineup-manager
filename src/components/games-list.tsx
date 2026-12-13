@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ensureHttpUrl, formatDate } from "@/lib/utils";
 import { computeRecord, formatRecord, gameOutcome } from "@/lib/game-record";
 import { groupGamesByTournament } from "@/lib/tournament-groups";
 import { CollapsibleGroup } from "@/components/collapsible-group";
+import { updateGameOpponent } from "@/actions/games";
 
 type Game = {
   id: string;
@@ -42,6 +43,19 @@ export function GamesList({
   tournaments?: { id: string; name: string }[];
 }) {
   const [filter, setFilter] = useState("");
+  // Quick rename of an opponent right in the list.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [editError, setEditError] = useState("");
+  const [saving, startSaving] = useTransition();
+  function saveOpponent(gameId: string) {
+    setEditError("");
+    startSaving(async () => {
+      const res = await updateGameOpponent({ teamId, gameId, opponent: editText });
+      if (!res.ok) return setEditError(res.error);
+      setEditingId(null);
+    });
+  }
   // Tournaments start collapsed; "Other games" starts open. Keys here are the ones the coach has flipped.
   const [flipped, setFlipped] = useState<Set<string>>(new Set());
   const flip = (key: string) =>
@@ -66,10 +80,39 @@ export function GamesList({
 
   function renderGame(g: Game) {
     return (
-      <li key={g.id}>
+      <li key={g.id} className="flex items-stretch">
+        {editingId === g.id ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveOpponent(g.id);
+            }}
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-2 px-4 py-3"
+          >
+            <span className="font-medium text-slate-900">{formatDate(g.date)}</span>
+            <span className="text-sm text-slate-500">vs</span>
+            <input
+              autoFocus
+              value={editText}
+              onChange={(e) => setEditText(e.target.value)}
+              maxLength={120}
+              aria-label="Opponent name"
+              placeholder="Opponent"
+              className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <button type="submit" disabled={saving} className="rounded-md bg-brand-orange px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-orange-light disabled:opacity-60">
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button type="button" disabled={saving} onClick={() => setEditingId(null)} className="rounded-md bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-200 disabled:opacity-60">
+              Cancel
+            </button>
+            {editError && <span className="basis-full text-sm text-red-600">{editError}</span>}
+          </form>
+        ) : (
+        <>
         <Link
           href={`/teams/${teamId}/games/${g.id}`}
-          className="flex items-center justify-between px-4 py-3 hover:bg-slate-50"
+          className="flex min-w-0 flex-1 items-center justify-between px-4 py-3 hover:bg-slate-50"
         >
           <div>
             <div className="flex items-center gap-2">
@@ -126,6 +169,20 @@ export function GamesList({
             <span className="text-sm text-slate-400">→</span>
           </div>
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            setEditText(g.opponent ?? "");
+            setEditError("");
+            setEditingId(g.id);
+          }}
+          aria-label={`Edit opponent for ${formatDate(g.date)}`}
+          className="shrink-0 px-3 text-sm font-medium text-brand-blue hover:bg-slate-50 hover:underline"
+        >
+          {g.opponent ? "Rename" : "Add opponent"}
+        </button>
+        </>
+        )}
       </li>
     );
   }

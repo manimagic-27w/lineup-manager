@@ -173,6 +173,37 @@ export async function setGameResult(formData: FormData) {
   revalidatePath(`/teams/${parsed.teamId}/games/${parsed.gameId}`);
 }
 
+const updateOpponentSchema = z.object({
+  teamId: z.string().uuid(),
+  gameId: z.string().uuid(),
+  opponent: z.string().trim().max(120),
+});
+
+/** Quick fix of just the opponent's name (used from the Games list). An empty name clears it. */
+export async function updateGameOpponent(input: { teamId: string; gameId: string; opponent: string }): Promise<{ ok: true; opponent: string } | { ok: false; error: string }> {
+  const parsed = updateOpponentSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That name isn't valid (up to 120 characters)." };
+  const { userId } = await requireTeamAccess(parsed.data.teamId);
+
+  const updated = await db
+    .update(games)
+    .set({ opponent: parsed.data.opponent || null })
+    .where(and(eq(games.id, parsed.data.gameId), eq(games.teamId, parsed.data.teamId)))
+    .returning({ date: games.date });
+  if (updated.length === 0) return { ok: false, error: "That game no longer exists." };
+
+  await logActivity({
+    teamId: parsed.data.teamId,
+    actorUserId: userId,
+    action: "game_updated",
+    details: `${updated[0].date}${parsed.data.opponent ? ` vs ${parsed.data.opponent}` : ""}`,
+  });
+  await broadcastTeamUpdate(parsed.data.teamId, "games", parsed.data.gameId);
+  revalidatePath(`/teams/${parsed.data.teamId}/games`);
+  revalidatePath(`/teams/${parsed.data.teamId}/games/${parsed.data.gameId}`);
+  return { ok: true, opponent: parsed.data.opponent };
+}
+
 export async function updateGame(formData: FormData) {
   const parsed = updateGameSchema.parse({
     gameId: formData.get("gameId"),
