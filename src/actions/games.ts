@@ -388,6 +388,35 @@ export async function setGameSubs(teamId: string, gameId: string, subs: boolean)
   revalidatePath(`/teams/${parsed.teamId}/games/${parsed.gameId}`);
 }
 
+const setFormatSchema = z.object({
+  teamId: z.string().uuid(),
+  gameId: z.string().uuid(),
+  format: z.enum(FORMAT_KEYS),
+});
+
+/** Saves just the game's format (12-a-side / sevens / sixes) the moment it's picked on the game page. */
+export async function setGameFormat(teamId: string, gameId: string, format: string) {
+  const parsed = setFormatSchema.parse({ teamId, gameId, format });
+  const { userId } = await requireTeamAccess(parsed.teamId);
+
+  const updated = await db
+    .update(games)
+    .set({ format: parsed.format })
+    .where(and(eq(games.id, parsed.gameId), eq(games.teamId, parsed.teamId)))
+    .returning({ date: games.date, opponent: games.opponent });
+  if (updated.length === 0) throw new Error("Game not found.");
+
+  await logActivity({
+    teamId: parsed.teamId,
+    actorUserId: userId,
+    action: "game_updated",
+    details: `${updated[0].date}${updated[0].opponent ? ` vs ${updated[0].opponent}` : ""}`,
+  });
+  await broadcastTeamUpdate(parsed.teamId, "games", parsed.gameId);
+  revalidatePath(`/teams/${parsed.teamId}/games`);
+  revalidatePath(`/teams/${parsed.teamId}/games/${parsed.gameId}`);
+}
+
 const availabilitySchema = z.object({
   teamId: z.string().uuid(),
   gameId: z.string().uuid(),

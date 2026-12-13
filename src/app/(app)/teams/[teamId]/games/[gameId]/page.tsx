@@ -10,6 +10,7 @@ import { ImportAvailability } from "@/components/import-availability";
 import { AddGuest } from "@/components/add-guest";
 import { guestsAvailableForGame } from "@/lib/guests";
 import { fieldFormatLabel, formatAllowsSubs } from "@/lib/lineup-slots";
+import { GameFormatSelect } from "@/components/game-format-select";
 import { SubsToggle } from "@/components/subs-toggle";
 import { EXPERIENCE_LEVELS_BY_TEAM_TYPE, TeamType } from "@/lib/db/schema";
 import { gameOutcome } from "@/lib/game-record";
@@ -219,18 +220,12 @@ export default async function GameDayPage({
               </select>
             </div>
           )}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Format</label>
-            <select
-              name="format"
-              defaultValue={game.format}
-              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-            >
-              <option value="field">{fieldFormatLabel(team.gender)}</option>
-              <option value="sevens">Sevens (8 a side)</option>
-              <option value="sixes">Sixes (6 a side)</option>
-            </select>
-          </div>
+          <GameFormatSelect
+            teamId={teamId}
+            gameId={gameId}
+            initialFormat={game.format}
+            fieldLabel={fieldFormatLabel(team.gender)}
+          />
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-slate-600">Game film link</label>
             <input
