@@ -11,7 +11,7 @@ import { teamCoaches, teams, pendingCoachAssignments } from "@/lib/db/schema";
 import { requireOrgAdmin, requireOrgSession, requireTeamAccess } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { broadcastTeamUpdate } from "@/lib/pusher-server";
-import { clerkErrorMessage, findVerifiedUserByEmail, isOrgMember } from "@/lib/org-members";
+import { clerkErrorMessage, describeAccountForEmail, findVerifiedUserByEmail, isOrgMember } from "@/lib/org-members";
 
 /**
  * Coach management has two layers, mirroring the plan doc:
@@ -211,7 +211,8 @@ export async function inviteOrgMember(formData: FormData) {
       if (teamId) {
         await db.insert(pendingCoachAssignments).values({ teamId, email, invitedBy: session.userId });
       }
-      message = `Invitation sent to ${email}. They'll need to accept it from the email.`;
+      const why = await describeAccountForEmail(email).catch(() => "");
+      message = `Invitation sent to ${email}, not added directly${why ? ` (${why})` : ""}. They'll need to accept it from the email.`;
     }
   } catch (e) {
     return notice("error", `Couldn't add ${email}: ${clerkErrorMessage(e)}`);
