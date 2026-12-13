@@ -173,6 +173,20 @@ export async function inviteOrgMember(formData: FormData) {
           role: parsed.role,
         });
       }
+      // Clear any invitation that was already pending for this address, so the list doesn't keep
+      // showing them as "pending" now that they're in.
+      const pendingInvites = await clerk.organizations.getOrganizationInvitationList({
+        organizationId: session.orgId,
+        status: ["pending"],
+        limit: 100,
+      });
+      for (const inv of pendingInvites.data.filter((i) => i.emailAddress.toLowerCase() === email)) {
+        await clerk.organizations.revokeOrganizationInvitation({
+          organizationId: session.orgId,
+          invitationId: inv.id,
+          requestingUserId: session.userId,
+        });
+      }
       if (teamId) {
         await db
           .insert(teamCoaches)
