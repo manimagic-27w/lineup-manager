@@ -16,7 +16,12 @@ import { TEAM_TYPES, TEAM_GENDERS } from "@/lib/db/schema";
 import { setClubGender } from "@/actions/club";
 import { getClubGender } from "@/lib/club";
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ok?: string; error?: string }>;
+}) {
+  const { ok, error } = await searchParams;
   const session = await requireOrgAdmin();
   const [teams, members, invitations, clubGender] = await Promise.all([
     listAccessibleTeams(),
@@ -27,6 +32,16 @@ export default async function AdminPage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 space-y-10 px-4 py-10 sm:px-6">
+      {(ok || error) && (
+        <p
+          role="status"
+          className={`rounded-md border px-4 py-3 text-sm ${
+            error ? "border-red-200 bg-red-50 text-red-800" : "border-green-200 bg-green-50 text-green-800"
+          }`}
+        >
+          {error ?? ok}
+        </p>
+      )}
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Club admin</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -233,11 +248,12 @@ export default async function AdminPage() {
               <option value="org:admin">Admin</option>
             </select>
           </div>
-          <SubmitButton pendingLabel="Sending…">Send invite</SubmitButton>
+          <SubmitButton pendingLabel="Sending…">Add / invite</SubmitButton>
         </form>
         <p className="mt-2 text-xs text-slate-500">
-          Choosing a team assigns them to it automatically as soon as they accept - no separate
-          step needed. You can still assign or change teams later from each team&rsquo;s
+          If they already have a Lineup Manager login, they&rsquo;re added right away; otherwise
+          they&rsquo;re emailed an invitation. Choosing a team assigns them to it automatically
+          once they&rsquo;re in - no separate step needed. You can still assign or change teams later from each team&rsquo;s
           settings page. An existing member&rsquo;s role can be changed anytime with the
           Make admin / Remove admin button next to their name above.
         </p>

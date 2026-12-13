@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { getAppUrl } from "@/lib/app-url";
@@ -10,6 +11,7 @@ import { teamCoaches, teams, pendingCoachAssignments } from "@/lib/db/schema";
 import { requireOrgAdmin, requireOrgSession, requireTeamAccess } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { broadcastTeamUpdate } from "@/lib/pusher-server";
+import { clerkErrorMessage, findVerifiedUserByEmail, isOrgMember } from "@/lib/org-members";
 
 /**
  * Coach management has two layers, mirroring the plan doc:
@@ -125,13 +127,16 @@ const inviteSchema = z.object({
 });
 
 /**
- * Invites someone to the club itself, as a regular member (coach) or - if role is set to
- * org:admin - as a club admin from the start. Optionally also assigns them to one team in the
- * same step - since Clerk invitations only carry an email (no user id exists until they
- * accept), that assignment is held in `pending_coach_assignments` and applied for real the
- * next time `listOrgMembers` runs after they accept. Without a team chosen here, this behaves
- * as before: assign them afterward from that team's settings page once they show up in
- * `listOrgMembers`. An existing member's role is changed with updateMemberRole above instead.
+ * Adds someone to the club as a regular member (coach) or - if role is set to org:admin - as a
+ * club admin from the start, optionally assigning them to one team in the same step.
+ *
+ * If they already have an account (a *verified* email matching the one typed), they're added to the
+ * club right away - nothing to accept, and the club simply appears in their club switcher. Otherwise
+ * a Clerk invitation is emailed; since that carries only an email (no user id exists until they
+ * accept), the team choice is held in `pending_coach_assignments` and applied for real the next time
+ * `listOrgMembers` runs after they join. An existing member's role is changed with updateMemberRole
+ * below instead. Ends by sending the admin back to /admin with a message saying exactly what
+ * happened, so a mistyped address is noticed straight away.
  */
 export async function inviteOrgMember(formData: FormData) {
   const session = await requireOrgAdmin();
@@ -140,30 +145,74 @@ export async function inviteOrgMember(formData: FormData) {
     teamId: formData.get("teamId") || undefined,
     role: formData.get("role") || "org:member",
   });
+  const email = parsed.email.trim().toLowerCase();
   const clerk = await clerkClient();
 
-  await clerk.organizations.createOrganizationInvitation({
-    organizationId: session.orgId,
-    emailAddress: parsed.email,
-    role: parsed.role,
-    inviterUserId: session.userId,
-    // Without this, Clerk sends the invite to its own hosted Account Portal instead of back
-    // into the app.
-    redirectUrl: `${getAppUrl()}/`,
-  });
-
+  // The team must belong to this club - never trust the id the form sent.
+  let teamId: string | null = null;
   if (parsed.teamId) {
-    await db.insert(pendingCoachAssignments).values({
-      teamId: parsed.teamId,
-      email: parsed.email.trim().toLowerCase(),
-      invitedBy: session.userId,
-    });
+    const [team] = await db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(eq(teams.id, parsed.teamId), eq(teams.orgId, session.orgId)))
+      .limit(1);
+    if (!team) return notice("error", "That team isn't in your club.");
+    teamId = team.id;
   }
 
-  // This is a club-level (org) invitation, not scoped to any one team, so there's no
-  // `activity_log` row for it - that table is always team-scoped.
+  let message: string;
+  try {
+    const existing = await findVerifiedUserByEmail(email);
+    if (existing) {
+      const name = [existing.firstName, existing.lastName].filter(Boolean).join(" ") || email;
+      const already = await isOrgMember(existing.id, session.orgId);
+      if (!already) {
+        await clerk.organizations.createOrganizationMembership({
+          organizationId: session.orgId,
+          userId: existing.id,
+          role: parsed.role,
+        });
+      }
+      if (teamId) {
+        await db
+          .insert(teamCoaches)
+          .values({ teamId, userId: existing.id, addedBy: session.userId })
+          .onConflictDoNothing();
+        await logActivity({ teamId, actorUserId: session.userId, action: "coach_assigned", details: existing.id });
+        await broadcastTeamUpdate(teamId, "coaches");
+      }
+      message = already
+        ? `${name} (${email}) is already in your club${teamId ? "; they're now on that team too" : ""}.`
+        : `Added ${name} (${email}) to your club - they already had an account, so there's nothing for them to accept. Please check the name is who you meant.`;
+    } else {
+      await clerk.organizations.createOrganizationInvitation({
+        organizationId: session.orgId,
+        emailAddress: email,
+        role: parsed.role,
+        inviterUserId: session.userId,
+        // Without this, Clerk sends the invite to its own hosted Account Portal instead of back
+        // into the app.
+        redirectUrl: `${getAppUrl()}/`,
+      });
+      if (teamId) {
+        await db.insert(pendingCoachAssignments).values({ teamId, email, invitedBy: session.userId });
+      }
+      message = `Invitation sent to ${email}. They'll need to accept it from the email.`;
+    }
+  } catch (e) {
+    return notice("error", `Couldn't add ${email}: ${clerkErrorMessage(e)}`);
+  }
 
+  // This is a club-level (org) action, not scoped to any one team, so there's no `activity_log`
+  // row for it - that table is always team-scoped.
   revalidatePath("/admin");
+  return notice("ok", message);
+}
+
+/** Sends the admin back to /admin with a one-line result to show. */
+function notice(kind: "ok" | "error", text: string): never {
+  revalidatePath("/admin");
+  redirect(`/admin?${kind === "ok" ? "ok" : "error"}=${encodeURIComponent(text)}`);
 }
 
 const updateRoleSchema = z.object({

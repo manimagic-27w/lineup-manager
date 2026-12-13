@@ -15,6 +15,7 @@ import { getStripe, stripeConfigured } from "@/lib/stripe";
 import { cancelAndRefundUnused, createCheckoutUrl, createPortalUrl, getSubscription, toSubLike } from "@/lib/billing";
 import { accessFor, canAddTeam, isPaidPlan, type BillingPlan, type PaidPlan } from "@/lib/billing-plan";
 import { insertTeamWithCoach } from "@/lib/team-create";
+import { findVerifiedUserByEmail, isOrgMember } from "@/lib/org-members";
 
 // Self-serve accounts: a coach signs up as an individual coach ($30/yr, 1 team) or starts a club
 // ($300/yr, up to 12 teams), pays through Stripe Checkout after a 30-day card-required trial, and an
@@ -170,14 +171,18 @@ export async function inviteCoachToMerge(formData: FormData) {
 
   const clerk = await clerkClient();
   try {
-    // If they already belong to this club there is nothing to email; otherwise send the club invitation.
-    const found = await clerk.users.getUserList({ emailAddress: [email] });
-    let alreadyMember = false;
-    if (found.data[0]) {
-      const memberships = await clerk.users.getOrganizationMembershipList({ userId: found.data[0].id, limit: 100 });
-      alreadyMember = memberships.data.some((m) => m.organization.id === session.orgId);
-    }
-    if (!alreadyMember) {
+    // If they already have an account, add them to the club directly (nothing to accept); if they're
+    // already in it there's nothing to do; otherwise send the club invitation.
+    const existing = await findVerifiedUserByEmail(email);
+    if (existing) {
+      if (!(await isOrgMember(existing.id, session.orgId))) {
+        await clerk.organizations.createOrganizationMembership({
+          organizationId: session.orgId,
+          userId: existing.id,
+          role: "org:member",
+        });
+      }
+    } else {
       await clerk.organizations.createOrganizationInvitation({
         organizationId: session.orgId,
         emailAddress: email,
@@ -192,7 +197,7 @@ export async function inviteCoachToMerge(formData: FormData) {
 
   await db.insert(mergeInvites).values({ clubOrgId: session.orgId, email, invitedBy: session.userId });
   revalidatePath("/billing");
-  back("ok", `Invited ${email}. They'll get an email, and can move their team in from their Billing page.`);
+  back("ok", `Invited ${email}. They can move their team in from their Billing page (if they had no account yet, they'll get an email first).`);
 }
 
 export async function revokeMergeInvite(formData: FormData) {
