@@ -14,7 +14,13 @@ export const KEEPER_ACTIONS = [
   { key: "forced_turnover", label: "Forced Turnover", kind: "forced_turnover", stats: ["fto"], group: "defense" },
   { key: "goalie_save", label: "Save", kind: "goalie_save", stats: ["saves"], group: "goalie" },
   { key: "goal_allowed", label: "Goal Allowed", kind: "goal_allowed", stats: ["goals_allowed"], group: "goalie" },
+  // The other team's shot that missed the goal. Counts in no stat; it only puts a dot on the shots-
+  // against chart. Offered only to teams that have Shot location charts.
+  { key: "opp_shot_wide", label: "Shot Wide (opp.)", kind: "opp_shot_wide", stats: [], group: "goalie" },
 ] as const;
+
+/** Keeper actions that exist only for teams with Shot location charts. */
+export const SHOT_CHART_ONLY_ACTIONS: readonly string[] = ["opp_shot_wide"];
 
 export type KeeperActionKey = (typeof KEEPER_ACTIONS)[number]["key"];
 export const KEEPER_ACTION_KEYS = KEEPER_ACTIONS.map((a) => a.key) as [KeeperActionKey, ...KeeperActionKey[]];

@@ -12,7 +12,9 @@ import { canHaveStats, statDisplayName } from "@/lib/guests";
 import { openKeeper } from "@/lib/stat-keeper-server";
 import { addMissingCategories, categoryIdsByKey } from "@/lib/stat-categories";
 import { broadcastTeamUpdate } from "@/lib/pusher-server";
-import { KEEPER_ACTION_KEYS, KEEPER_STAT_KEYS, MAX_EVENTS_PER_GAME, UNKNOWN_PLAYER_NAME, keeperActionByKey, keeperActionByKind, tallyEvents } from "@/lib/stat-keeper";
+import { KEEPER_ACTION_KEYS, KEEPER_STAT_KEYS, MAX_EVENTS_PER_GAME, SHOT_CHART_ONLY_ACTIONS, UNKNOWN_PLAYER_NAME, keeperActionByKey, keeperActionByKind, tallyEvents } from "@/lib/stat-keeper";
+import { asksForLocation, roundShot, validShot } from "@/lib/shot-chart";
+import { teamHasFeature } from "@/lib/features";
 
 // The first group of actions is PUBLIC: a stat keeper uses them from /keep/<token> without signing
 // in. The team's secret link plus the keeper PIN (checked on every call, locked after too many
@@ -65,7 +67,7 @@ export async function getKeeperGame(
   token: string,
   pin: string,
   gameId: string,
-): Promise<{ ok: true; label: string; players: KeeperPlayer[]; events: KeeperEvent[]; tally: { goals: number; allowed: number } } | Failure> {
+): Promise<{ ok: true; label: string; players: KeeperPlayer[]; events: KeeperEvent[]; tally: { goals: number; allowed: number }; shotCharts: boolean } | Failure> {
   const id = z.string().uuid().safeParse(gameId);
   if (!id.success) return { ok: false, error: "Pick a game." };
   const access = await openKeeper(token, pin);
@@ -109,6 +111,7 @@ export async function getKeeperGame(
     players: list,
     events: recent,
     tally: tallyEvents(all),
+    shotCharts: await teamHasFeature(teamId, "shot_charts"),
   };
 }
 
@@ -119,6 +122,9 @@ const recordSchema = z.object({
   playerId: z.string().uuid().optional(), // left out only for an assist from someone not known yet
   action: z.enum(KEEPER_ACTION_KEYS),
   id: z.string().uuid(), // made on the keeper's phone, so a retried tap is never counted twice
+  // Where the shot went, from the goal picture (see lib/shot-chart). Only kept for teams that have
+  // Shot location charts; ignored otherwise.
+  shot: z.object({ x: z.number(), y: z.number(), onGoalie: z.boolean() }).optional(),
 });
 
 /** Step 3, "Commit": saves one play and adds it to the player's stats for the game. */
@@ -130,6 +136,8 @@ export async function recordKeeperAction(input: z.input<typeof recordSchema>): P
   if (!access.ok) return access;
   const teamId = access.team.id;
   const action = keeperActionByKey(v.action)!;
+  const shotCharts = await teamHasFeature(teamId, "shot_charts");
+  if (!shotCharts && SHOT_CHART_ONLY_ACTIONS.includes(action.key)) return { ok: false, error: "That action isn't turned on for this team." };
   // Only an assist may be saved without a player (the keeper didn't know who it was).
   if (!v.playerId && action.key !== "assist") return { ok: false, error: "Pick a player first." };
 
@@ -160,6 +168,8 @@ export async function recordKeeperAction(input: z.input<typeof recordSchema>): P
   const ids = categoryIdsByKey(await addMissingCategories(teamId, [...action.stats], existing));
   const categoryIds = action.stats.map((k) => ids.get(k)).filter((x): x is string => !!x);
 
+  const located = shotCharts && !!v.shot && asksForLocation(action.kind) && validShot(v.shot.x, v.shot.y);
+
   await db.transaction(async (tx) => {
     const inserted = await tx
       .insert(gameEvents)
@@ -177,6 +187,9 @@ export async function recordKeeperAction(input: z.input<typeof recordSchema>): P
         playerId: player?.id ?? null,
         playerName: player?.name ?? UNKNOWN_PLAYER_NAME,
         source: "keeper",
+        shotX: located ? roundShot(v.shot!.x) : null,
+        shotY: located ? roundShot(v.shot!.y) : null,
+        onGoalie: located ? v.shot!.onGoalie : false,
       })
       .onConflictDoNothing()
       .returning({ id: gameEvents.id });

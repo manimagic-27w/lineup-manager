@@ -17,6 +17,7 @@ import {
   date,
   numeric,
   integer,
+  real,
   bigint,
   boolean,
   primaryKey,
@@ -500,8 +501,39 @@ export const gameEvents = pgTable(
     // "import" for a pasted play-by-play, "keeper" for a tap on the live stat keeper screen (only
     // those can be undone there).
     source: text("source").notNull().default("import"),
+    // Where the shot went, picked on the goal picture (only when the team has Shot location
+    // charts). Measured from the goal frame, looking at the goal from the shooter's side: x 0 is the
+    // left post and 1 the right post, y 0 is the crossbar and 1 the ground; values outside 0-1 are
+    // shots that missed the frame. null = no location was given. onGoalie = it hit the goalie.
+    shotX: real("shot_x"),
+    shotY: real("shot_y"),
+    onGoalie: boolean("on_goalie").notNull().default(false),
   },
   (t) => [index("game_events_game_idx").on(t.gameId, t.seq)],
+);
+
+// Photos of a pen-and-paper shot chart, attached to a game (coaches only). `side` is "us" (our
+// shots) or "them" (shots against us). The picture is shrunk in the browser first and kept here as
+// base64 text, so it needs no file storage.
+export const shotChartPhotos = pgTable(
+  "shot_chart_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    gameId: uuid("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    side: text("side").notNull().default("us"),
+    note: text("note").notNull().default(""),
+    mime: text("mime").notNull(),
+    bytes: integer("bytes").notNull(),
+    dataBase64: text("data_base64").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("shot_chart_photos_game_idx").on(t.gameId), index("shot_chart_photos_team_idx").on(t.teamId)],
 );
 
 // Game film a coach uploads for download, kept for 24 hours and then erased. The film is split in
@@ -673,6 +705,7 @@ export type ClubFeatureKey = (typeof CLUB_FEATURES)[number]["key"];
 export const TEAM_FEATURES = [
   { key: "game_film", label: "Game film download" },
   { key: "parent_clips", label: "Parent clip sharing" },
+  { key: "shot_charts", label: "Shot location charts" },
 ] as const;
 export type TeamFeatureKey = (typeof TEAM_FEATURES)[number]["key"];
 

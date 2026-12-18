@@ -10,11 +10,14 @@ import {
   type KeeperGameOption,
   type KeeperPlayer,
 } from "@/actions/stat-keeper";
-import { KEEPER_ACTIONS, UNKNOWN_PLAYER_NAME, type KeeperActionKey, type KeeperGroup } from "@/lib/stat-keeper";
+import { KEEPER_ACTIONS, SHOT_CHART_ONLY_ACTIONS, UNKNOWN_PLAYER_NAME, type KeeperActionKey, type KeeperGroup } from "@/lib/stat-keeper";
+import { asksForLocation, onGoalieFigure, shotSideForKind } from "@/lib/shot-chart";
+import { ShotGoalSvg } from "@/components/shot-goal-svg";
 import { cn } from "@/lib/utils";
 
 type LocalEvent = KeeperEvent & { state: "saved" | "sending" };
-type QueueItem = { id: string; gameId: string; playerId: string | null; action: KeeperActionKey; kind: string; pin: string };
+type ShotPick = { x: number; y: number; onGoalie: boolean };
+type QueueItem = { id: string; gameId: string; playerId: string | null; action: KeeperActionKey; kind: string; pin: string; shot?: ShotPick };
 
 const GROUP_STYLE: Record<KeeperGroup, { idle: string; chosen: string }> = {
   offense: { idle: "border-green-300 bg-green-50 text-green-900", chosen: "border-green-700 bg-green-600 text-white" },
@@ -73,7 +76,12 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
   const [action, setAction] = useState<KeeperActionKey | "">("");
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   // After a goal is committed: ask whether there was an assist (step "ask"), then who (step "pick").
-  const [assist, setAssist] = useState<{ scorerId: string; step: "ask" | "pick" } | null>(null);
+  const [assist, setAssist] = useState<{ scorerId: string; step: "ask" | "pick"; shot?: ShotPick } | null>(null);
+  // Shot location charts (turned on per team by the platform admin): after Commit on a shooting play,
+  // the keeper taps where it went on a picture of the goal, or skips.
+  const [shotCharts, setShotCharts] = useState(false);
+  const [locating, setLocating] = useState<{ actionKey: KeeperActionKey; playerId: string } | null>(null);
+  const [pick, setPick] = useState<{ x: number; y: number } | null>(null);
   const [offline, setOffline] = useState(false);
   const [unsaved, setUnsaved] = useState(0);
 
@@ -120,6 +128,7 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
         setRoster(res.players);
         setEvents(res.events.map((e) => ({ ...e, state: "saved" as const })));
         setTally(res.tally);
+        setShotCharts(res.shotCharts);
         setPlayerId("");
         setAction("");
         setNotice(null);
@@ -184,7 +193,7 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
         const item = queue.current[0];
         let res: Awaited<ReturnType<typeof recordKeeperAction>>;
         try {
-          res = await recordKeeperAction({ token, pin: item.pin, gameId: item.gameId, playerId: item.playerId ?? undefined, action: item.action, id: item.id });
+          res = await recordKeeperAction({ token, pin: item.pin, gameId: item.gameId, playerId: item.playerId ?? undefined, action: item.action, id: item.id, shot: item.shot });
         } catch {
           setOffline(true);
           await new Promise((r) => setTimeout(r, 3000));
@@ -236,7 +245,7 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
 
   /** Puts one play on screen right away and in the send queue. `player` is null only for an assist
    *  from someone the keeper doesn't know yet. */
-  function enqueue(actionKey: KeeperActionKey, player: KeeperPlayer | null) {
+  function enqueue(actionKey: KeeperActionKey, player: KeeperPlayer | null, shot?: ShotPick) {
     const act = KEEPER_ACTIONS.find((a) => a.key === actionKey);
     if (!act || !gameId) return;
     const id = uuid();
@@ -244,7 +253,7 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
       [{ id, seq: Date.now(), kind: act.kind, label: act.label, playerName: player?.name ?? UNKNOWN_PLAYER_NAME, source: "keeper", state: "sending" as const }, ...prev].slice(0, 12),
     );
     adjustTally(act.kind, 1);
-    queue.current.push({ id, gameId, playerId: player?.id ?? null, action: act.key, kind: act.kind, pin });
+    queue.current.push({ id, gameId, playerId: player?.id ?? null, action: act.key, kind: act.kind, pin, shot });
     setUnsaved(queue.current.length);
   }
 
@@ -253,15 +262,38 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
     const act = KEEPER_ACTIONS.find((a) => a.key === action);
     if (!player || !act || !gameId) return;
     setNotice(null);
-    if (act.key === "goal") {
-      // Nothing is saved until the keeper answers the assist question.
-      setAssist({ scorerId: player.id, step: "ask" });
+    if (shotCharts && asksForLocation(act.kind)) {
+      // Nothing is saved until the keeper places the shot (or skips).
+      setPick(null);
+      setLocating({ actionKey: act.key, playerId: player.id });
       return;
     }
-    enqueue(act.key, player);
+    proceed(act.key, player, undefined);
+  }
+
+  /** After the location step (or when there isn't one): a goal asks about the assist, anything else saves. */
+  function proceed(actionKey: KeeperActionKey, player: KeeperPlayer, shot: ShotPick | undefined) {
+    if (actionKey === "goal") {
+      // Nothing is saved until the keeper answers the assist question.
+      setAssist({ scorerId: player.id, step: "ask", shot });
+      return;
+    }
+    enqueue(actionKey, player, shot);
     setPlayerId("");
     setAction("");
     void flush();
+  }
+
+  function finishLocation(withSpot: boolean) {
+    if (!locating) return;
+    const player = roster.find((p) => p.id === locating.playerId);
+    const act = KEEPER_ACTIONS.find((a) => a.key === locating.actionKey);
+    setLocating(null);
+    if (!player || !act) return;
+    const scored = act.kind === "goal" || act.kind === "goal_allowed";
+    const shot: ShotPick | undefined = withSpot && pick ? { x: pick.x, y: pick.y, onGoalie: !scored && onGoalieFigure(pick.x, pick.y) } : undefined;
+    setPick(null);
+    proceed(act.key, player, shot);
   }
 
   /** Finishes a goal: saves it, plus the assist if there was one ("unknown" saves it as #100). */
@@ -269,7 +301,7 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
     if (!assist) return;
     const scorer = roster.find((p) => p.id === assist.scorerId);
     if (!scorer) return setAssist(null);
-    enqueue("goal", scorer);
+    enqueue("goal", scorer, assist.shot);
     if (who === "unknown") enqueue("assist", null);
     else if (who !== "none") enqueue("assist", who);
     setAssist(null);
@@ -416,7 +448,7 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
       <section className={cardCls}>
         <h2 className="mb-2 text-sm font-semibold text-slate-900">2. Choose the action</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {KEEPER_ACTIONS.map((a) => (
+          {KEEPER_ACTIONS.filter((a) => shotCharts || !SHOT_CHART_ONLY_ACTIONS.includes(a.key)).map((a) => (
             <button
               key={a.key}
               type="button"
@@ -458,6 +490,57 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
           </ul>
         )}
       </section>
+
+      {locating && (() => {
+        const player = roster.find((p) => p.id === locating.playerId);
+        const act = KEEPER_ACTIONS.find((a) => a.key === locating.actionKey);
+        if (!player || !act) return null;
+        const side = shotSideForKind(act.kind);
+        const scored = act.kind === "goal" || act.kind === "goal_allowed";
+        const color = side === "them" ? "#dc2626" : "#1d4ed8";
+        const hitGoalie = !!pick && !scored && onGoalieFigure(pick.x, pick.y);
+        return (
+          <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label="Where did the shot go?">
+            <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-xl bg-white p-4 shadow-xl sm:rounded-xl">
+              <h2 className="text-lg font-bold text-slate-900">
+                {act.label}: {player.number ? `#${player.number} ` : ""}
+                {player.name}
+              </h2>
+              <p className="mt-1 text-sm text-slate-700">
+                {side === "them" ? "Where did their shot go?" : "Where did the shot go?"} Tap the spot. Tap the goalie if it hit the goalie, or outside the goal if it went wide.
+              </p>
+              <div className="mt-3">
+                <ShotGoalSvg
+                  pending={pick}
+                  pendingColor={color}
+                  pendingFilled={scored}
+                  onPick={(pos) => setPick(pos)}
+                  ariaLabel="Goal. Tap where the shot went."
+                />
+              </div>
+              <p className="mt-2 min-h-5 text-sm font-medium text-slate-700">
+                {pick ? (scored ? "Goal marked." : hitGoalie ? "Hit the goalie." : pick.x >= 0 && pick.x <= 1 && pick.y >= 0 && pick.y <= 1 ? "On goal." : "Missed the goal.") : "Nothing marked yet."}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => finishLocation(true)}
+                  disabled={!pick}
+                  className="min-h-14 rounded-md bg-brand-orange px-3 py-3 text-lg font-bold text-white hover:bg-brand-orange-light disabled:bg-slate-300 disabled:text-slate-500"
+                >
+                  Save
+                </button>
+                <button type="button" onClick={() => finishLocation(false)} className="min-h-14 rounded-md border border-slate-300 bg-white px-3 py-3 text-lg font-semibold text-slate-900 hover:bg-slate-50">
+                  Skip location
+                </button>
+              </div>
+              <button type="button" onClick={() => { setLocating(null); setPick(null); }} className="mt-3 w-full text-sm font-medium text-slate-500 hover:underline">
+                Cancel (don&apos;t save this play)
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {assist && (
         <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label="Assist on this goal?">

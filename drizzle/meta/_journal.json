@@ -190,6 +190,13 @@
       "when": 1794369055754,
       "tag": "0026_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797636096735,
+      "tag": "0027_shot_charts",
+      "breakpoints": true
     }
   ]
 }
