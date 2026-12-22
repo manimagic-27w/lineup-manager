@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listRoster } from "@/actions/players";
 import { addPlayer, importRosterCsv } from "@/actions/players";
 import { requireTeamAccess } from "@/lib/auth";
@@ -19,6 +20,12 @@ export default async function RosterPage({ params }: { params: Promise<{ teamId:
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 space-y-8 px-4 py-8 sm:px-6">
       <TeamRealtime teamId={teamId} scopes={["roster"]} />
+
+      <div className="flex justify-end">
+        <Link href={`/teams/${teamId}/roster/print`} className="text-sm font-medium text-brand-blue hover:underline">
+          Printable roster (big print, fills a page) &rarr;
+        </Link>
+      </div>
 
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <RosterTable players={players} canEdit experienceLevels={experienceLevels} hideGrade={hideGrade} />
