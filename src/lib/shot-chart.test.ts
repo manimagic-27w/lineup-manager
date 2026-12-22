@@ -26,7 +26,9 @@ describe("shot chart geometry", () => {
 
   it("finds the goalie figure in the middle", () => {
     expect(onGoalieFigure(0.5, 0.5)).toBe(true);
-    expect(onGoalieFigure(0.1, 0.5)).toBe(false);
+    expect(onGoalieFigure(0.05, 0.5)).toBe(false);
+    expect(onGoalieFigure(0.2, 0.15)).toBe(true); // the stick head
+    expect(onGoalieFigure(0.9, 0.5)).toBe(false);
     expect(onGoalieFigure(0.5, 0.02)).toBe(false);
   });
 

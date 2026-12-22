@@ -10,8 +10,8 @@
 /** The area the picture covers, in goal-frame units (so the frame itself is 0,0 to 1,1). */
 export const SHOT_VIEW = { x: -0.9, y: -0.7, w: 2.8, h: 2.0 } as const;
 
-/** The part of the picture where a tap means "it hit the goalie". */
-export const GOALIE_BOX = { x0: 0.3, x1: 0.7, y0: 0.14, y1: 0.96 } as const;
+/** The part of the picture where a tap means "it hit the goalie" - the goalie and the stick he or she holds. */
+export const GOALIE_BOX = { x0: 0.1, x1: 0.82, y0: 0.03, y1: 0.97 } as const;
 
 /** Keeper plays that ask for a location. "Shot Wide (opp.)" is for the other team's misses. */
 export const LOCATION_KINDS = ["goal", "shot", "goal_allowed", "goalie_save", "opp_shot_wide"] as const;

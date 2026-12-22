@@ -507,7 +507,7 @@ export function StatKeeperClient({ token, teamName }: { token: string; teamName:
                 {player.name}
               </h2>
               <p className="mt-1 text-sm text-slate-700">
-                {side === "them" ? "Where did their shot go?" : "Where did the shot go?"} Tap the spot. Tap the goalie if it hit the goalie, or outside the goal if it went wide.
+                {side === "them" ? "Where did their shot go?" : "Where did the shot go?"} Tap the spot. Tap the goalie if it hit the goalie or the stick, or outside the goal if it went wide.
               </p>
               <div className="mt-3">
                 <ShotGoalSvg
