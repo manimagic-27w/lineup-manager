@@ -109,7 +109,7 @@ export default async function AdminPage({
           ))}
         </ul>
 
-        <form action={createTeam} className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+        <form id="create-team" action={createTeam} className="flex scroll-mt-4 flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
           <div className="flex flex-col gap-1">
             <label htmlFor="name" className="text-xs font-medium text-slate-600">
               Team name

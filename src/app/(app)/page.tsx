@@ -25,19 +25,32 @@ export default async function DashboardPage() {
 
       {teams.length === 0 ? (
         <div className="space-y-6">
-          <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
-            <p className="text-slate-600">
-              {isAdmin
-                ? "This club doesn't have any teams yet."
-                : "You haven't been assigned to a team yet. Ask a club admin to add you as a coach."}
-            </p>
-            {isAdmin && (
-              <Link
-                href="/admin"
-                className="mt-4 inline-flex rounded-md bg-brand-orange px-4 py-2 text-sm font-medium text-white hover:bg-brand-orange-light"
-              >
-                Create a team
-              </Link>
+          <div className="rounded-lg border-2 border-brand-blue bg-white p-6 text-center sm:p-8">
+            {isAdmin ? (
+              <>
+                <h2 className="text-xl font-semibold text-slate-900">Welcome. Let&rsquo;s set up your first team.</h2>
+                <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+                  You&rsquo;ll need a team name and your player names. Everything else can wait.
+                </p>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-4">
+                  <Link
+                    href="/admin#create-team"
+                    className="inline-flex rounded-md bg-brand-orange px-5 py-3 text-base font-semibold text-white hover:bg-brand-orange-light"
+                  >
+                    Create your first team
+                  </Link>
+                  <Link href="/welcome" className="text-sm text-slate-700 underline hover:text-slate-900">
+                    Read the quick tour first
+                  </Link>
+                </div>
+                <p className="mt-4 text-xs text-slate-600">
+                  Coaching with a club? Ask your club admin to add you, and your team will appear here.
+                </p>
+              </>
+            ) : (
+              <p className="text-slate-700">
+                You haven&rsquo;t been assigned to a team yet. Ask a club admin to add you as a coach, and your team will appear here.
+              </p>
             )}
           </div>
           <WelcomeTips isAdmin={isAdmin} />

@@ -4,6 +4,7 @@ import { addPlayer, importRosterCsv } from "@/actions/players";
 import { requireTeamAccess } from "@/lib/auth";
 import { RosterTable } from "@/components/roster-table";
 import { SubmitButton } from "@/components/submit-button";
+import { SetupChecklist } from "@/components/setup-checklist";
 import { TeamRealtime } from "@/components/team-realtime";
 import { EXPERIENCE_LEVELS_BY_TEAM_TYPE, POSITIONS, TeamType } from "@/lib/db/schema";
 
@@ -21,11 +22,22 @@ export default async function RosterPage({ params }: { params: Promise<{ teamId:
     <div className="mx-auto w-full max-w-4xl flex-1 space-y-8 px-4 py-8 sm:px-6">
       <TeamRealtime teamId={teamId} scopes={["roster"]} />
 
+      <SetupChecklist teamId={teamId} teamName={team.name} />
+
       <div className="flex justify-end">
         <Link href={`/teams/${teamId}/roster/print`} className="text-sm font-medium text-brand-blue hover:underline">
           Printable roster (big print, fills a page) &rarr;
         </Link>
       </div>
+
+      {players.filter((pl) => !pl.archivedAt).length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4">
+          <p className="text-sm text-slate-700">Your roster is empty. Add your first player to get started.</p>
+          <a href="#add-player" className="rounded-md bg-brand-orange px-4 py-2 text-sm font-semibold text-white hover:bg-brand-orange-light">
+            Add your first player
+          </a>
+        </div>
+      )}
 
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <RosterTable players={players} canEdit experienceLevels={experienceLevels} hideGrade={hideGrade} />
@@ -45,7 +57,7 @@ export default async function RosterPage({ params }: { params: Promise<{ teamId:
         </section>
       )}
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <section id="add-player" className="scroll-mt-4 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-900">Add a player</h2>
         <form action={addPlayer} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="teamId" value={teamId} />

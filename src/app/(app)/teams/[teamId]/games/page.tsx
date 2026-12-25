@@ -7,6 +7,7 @@ import { GamesList } from "@/components/games-list";
 import { SubmitButton } from "@/components/submit-button";
 import { FilmIndexSetup } from "@/components/film-index-setup";
 import { getAppUrl } from "@/lib/app-url";
+import { SetupChecklist } from "@/components/setup-checklist";
 import { TeamRealtime } from "@/components/team-realtime";
 import { ParentClipsManager } from "@/components/parent-clips-manager";
 import { listParentClips } from "@/actions/parent-clips";
@@ -28,13 +29,15 @@ export default async function GamesPage({ params }: { params: Promise<{ teamId: 
     <div className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-4 py-8 sm:px-6">
       <TeamRealtime teamId={teamId} scopes={["games"]} />
 
+      <SetupChecklist teamId={teamId} teamName={team.name} />
+
       <GamesList teamId={teamId} games={games} seasons={seasons} tournaments={tournaments} />
 
       <FilmIndexSetup teamId={teamId} url={team.filmIndexToken ? `${getAppUrl()}/film/${team.filmIndexToken}` : null} />
 
       {clipsOn && <ParentClipsManager teamId={teamId} clips={clips} configured={clipStorageConfigured()} />}
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <section id="schedule-game" className="scroll-mt-4 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-900">Schedule a game</h2>
         <form action={createGame} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="teamId" value={teamId} />
