@@ -1,5 +1,5 @@
 import { requireTeamAccess } from "@/lib/auth";
-import { TeamNav } from "@/components/team-nav";
+import { TeamNav, TeamSubnav } from "@/components/team-nav";
 import { OfflineSync } from "@/components/offline-sync";
 import { clubHasFeature } from "@/lib/features";
 import { themeSwatch } from "@/lib/utils";
@@ -25,7 +25,8 @@ export default async function TeamLayout({
         <OfflineSync teamId={teamId} />
         <TeamNav teamId={teamId} showPractices={showPractices} />
       </div>
-      <div className="flex flex-1 flex-col">{children}</div>
+      <TeamSubnav teamId={teamId} showPractices={showPractices} />
+      <div className="flex flex-1 flex-col pb-20 sm:pb-0 print:pb-0">{children}</div>
     </div>
   );
 }

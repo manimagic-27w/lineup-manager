@@ -16,10 +16,10 @@ export function StatsSubnav({ teamId, shotCharts = false }: { teamId: string; sh
   const shotsHref = `/teams/${teamId}/stats/shots`;
   const onShots = pathname.startsWith(shotsHref);
   const tabs = [
-    { href: `/teams/${teamId}/stats`, label: "Team summary", active: !onLogs && !onSheet && !onKeeper && !onShots },
+    { href: `/teams/${teamId}/stats`, label: "Summary", active: !onLogs && !onSheet && !onKeeper && !onShots },
     { href: logsHref, label: "Game logs", active: onLogs },
-    { href: sheetHref, label: "Enter & import stats", active: onSheet },
-    { href: keeperHref, label: "Stat keeper", active: onKeeper },
+    { href: sheetHref, label: "Add stats", active: onSheet },
+    { href: keeperHref, label: "Live keeper", active: onKeeper },
     ...(shotCharts ? [{ href: shotsHref, label: "Shot charts", active: onShots }] : []),
   ];
   return (

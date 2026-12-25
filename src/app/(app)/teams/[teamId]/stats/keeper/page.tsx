@@ -22,10 +22,10 @@ export default async function StatKeeperSetupPage({ params }: { params: Promise<
   return (
     <div className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-8 sm:px-6">
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">Stat keeper</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Live keeper</h2>
         <p className="mt-1 text-sm text-slate-600">
           A quick screen for keeping stats during a game, with no sign-in. The keeper opens your link, types the PIN, picks the game, then for each play:
-          choose the player, choose the action, tap Commit. Stats update on the Team summary and Game logs as they go.
+          choose the player, choose the action, tap Commit. Stats update on the Summary and Game logs as they go.
         </p>
       </div>
 

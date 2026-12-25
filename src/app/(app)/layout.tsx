@@ -8,6 +8,7 @@ import { getClubGender } from "@/lib/club";
 import { isCurrentUserPlatformAdmin } from "@/lib/platform";
 import { getSubscription, toSubLike } from "@/lib/billing";
 import { accessFor, bannerFor } from "@/lib/billing-plan";
+import { HeaderMenu } from "@/components/header-menu";
 import { BillingBanner } from "@/components/billing-banner";
 import { getPendingMergeInvites } from "@/lib/merge-invites";
 
@@ -27,6 +28,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // An individual coach whose club invited them to merge sees a banner with the link.
   const mergeInvites = subRow?.plan === "individual" && isAdmin ? await getPendingMergeInvites() : [];
 
+  const menuItems = [
+    ...(isAdmin ? [{ href: "/admin", label: "Club admin" }] : []),
+    ...(isAdmin && subRow && subRow.plan !== "comped" ? [{ href: "/billing", label: "Billing" }] : []),
+    ...(isPlatformAdmin ? [{ href: "/platform", label: "Platform admin" }] : []),
+  ];
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 print:hidden">
@@ -40,24 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Link href="/welcome" className="text-sm font-medium text-slate-600 hover:text-brand-blue">
             Getting started
           </Link>
-          {isAdmin && subRow && subRow.plan !== "comped" && (
-            <Link href="/billing" className="text-sm font-medium text-slate-600 hover:text-brand-blue">
-              Billing
-            </Link>
-          )}
-          {isAdmin && (
-            <Link
-              href="/admin"
-              className="text-sm font-medium text-slate-600 hover:text-brand-blue"
-            >
-              Admin
-            </Link>
-          )}
-          {isPlatformAdmin && (
-            <Link href="/platform" className="text-sm font-medium text-slate-600 hover:text-brand-blue">
-              Platform
-            </Link>
-          )}
+          <HeaderMenu items={menuItems} />
           <UserButton />
         </div>
       </header>
