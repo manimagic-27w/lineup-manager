@@ -245,6 +245,112 @@ export async function updateGame(formData: FormData) {
   revalidatePath(`/teams/${parsed.teamId}/games/${parsed.gameId}`);
 }
 
+const patchGameSchema = z.object({
+  teamId: z.string().uuid(),
+  gameId: z.string().uuid(),
+  patch: z
+    .object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      opponent: z.string().trim().max(120),
+      notes: z.string().trim().max(1000),
+      seasonId: z.union([z.string().uuid(), z.literal("")]),
+      tournamentId: z.union([z.string().uuid(), z.literal("")]),
+      filmUrl: z.string().trim().max(500),
+      filmUrl2: z.string().trim().max(500),
+    })
+    .partial()
+    .strict(),
+});
+
+export type AutosaveResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Autosave for the game page: changes only the fields that were edited (date, opponent, season,
+ * tournament, film links, notes) the moment a coach finishes editing one. Returns a result instead
+ * of throwing so the page can show "Couldn't save" next to the field and offer Retry.
+ */
+export async function saveGameDetails(input: unknown): Promise<AutosaveResult> {
+  const parsed = patchGameSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That value isn't valid." };
+  const { teamId, gameId, patch } = parsed.data;
+  try {
+    const { userId } = await requireTeamAccess(teamId);
+    const set: Partial<typeof games.$inferInsert> = {};
+    if (patch.date !== undefined) set.date = patch.date;
+    if (patch.opponent !== undefined) set.opponent = patch.opponent || null;
+    if (patch.notes !== undefined) set.notes = patch.notes;
+    if (patch.seasonId !== undefined) set.seasonId = patch.seasonId || null;
+    if (patch.filmUrl !== undefined) set.filmUrl = patch.filmUrl || null;
+    if (patch.filmUrl2 !== undefined) set.filmUrl2 = patch.filmUrl2 || null;
+    if (patch.tournamentId !== undefined) set.tournamentId = await resolveTournamentId(teamId, patch.tournamentId);
+    if (Object.keys(set).length === 0) return { ok: true };
+
+    const updated = await db
+      .update(games)
+      .set(set)
+      .where(and(eq(games.id, gameId), eq(games.teamId, teamId)))
+      .returning({ date: games.date, opponent: games.opponent });
+    if (updated.length === 0) return { ok: false, error: "That game no longer exists." };
+
+    // Notes are saved as you type, so they don't each get a line in the activity log.
+    if (Object.keys(set).some((k) => k !== "notes")) {
+      await logActivity({
+        teamId,
+        actorUserId: userId,
+        action: "game_updated",
+        details: `${updated[0].date}${updated[0].opponent ? ` vs ${updated[0].opponent}` : ""}`,
+      });
+    }
+    await broadcastTeamUpdate(teamId, "games", gameId);
+    revalidatePath(`/teams/${teamId}/games`);
+    revalidatePath(`/teams/${teamId}/games/${gameId}`);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Couldn't save. Check your connection and try again." };
+  }
+}
+
+const autosaveResultSchema = z.object({
+  teamId: z.string().uuid(),
+  gameId: z.string().uuid(),
+  ourScore: scoreField,
+  opponentScore: scoreField,
+  isFriendly: z.boolean(),
+});
+
+/** Autosave version of setGameResult: same rules (both scores or neither), but returns a result. */
+export async function saveGameResult(input: unknown): Promise<AutosaveResult> {
+  const parsed = autosaveResultSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Scores must be whole numbers from 0 to 999." };
+  const { teamId, gameId } = parsed.data;
+  const hasOur = parsed.data.ourScore !== "";
+  const hasOpp = parsed.data.opponentScore !== "";
+  if (hasOur !== hasOpp) return { ok: false, error: "Enter both scores, or leave both blank." };
+  try {
+    const { userId } = await requireTeamAccess(teamId);
+    const ourScore = hasOur ? Number(parsed.data.ourScore) : null;
+    const opponentScore = hasOpp ? Number(parsed.data.opponentScore) : null;
+    const updated = await db
+      .update(games)
+      .set({ ourScore, opponentScore, isFriendly: parsed.data.isFriendly })
+      .where(and(eq(games.id, gameId), eq(games.teamId, teamId)))
+      .returning({ id: games.id });
+    if (updated.length === 0) return { ok: false, error: "That game no longer exists." };
+    await logActivity({
+      teamId,
+      actorUserId: userId,
+      action: "game_result_set",
+      details: JSON.stringify({ gameId, ourScore, opponentScore, isFriendly: parsed.data.isFriendly }),
+    });
+    await broadcastTeamUpdate(teamId, "games", gameId);
+    revalidatePath(`/teams/${teamId}/games`);
+    revalidatePath(`/teams/${teamId}/games/${gameId}`);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Couldn't save. Check your connection and try again." };
+  }
+}
+
 const deleteGameSchema = z.object({ teamId: z.string().uuid(), gameId: z.string().uuid() });
 
 export async function deleteGame(formData: FormData) {

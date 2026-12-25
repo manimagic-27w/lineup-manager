@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getGame, getGameDay, listGames, updateGame, deleteGame, setGameResult } from "@/actions/games";
+import { getGame, getGameDay, listGames, deleteGame } from "@/actions/games";
 import { listTournaments } from "@/actions/tournaments";
 import { listSeasons } from "@/actions/seasons";
 import { listRoster } from "@/actions/players";
@@ -10,7 +10,8 @@ import { ImportAvailability } from "@/components/import-availability";
 import { AddGuest } from "@/components/add-guest";
 import { guestsAvailableForGame } from "@/lib/guests";
 import { fieldFormatLabel, formatAllowsSubs } from "@/lib/lineup-slots";
-import { GameFormatSelect } from "@/components/game-format-select";
+import { AutosaveProvider, SaveBadge } from "@/components/autosave";
+import { GameDetailsFields, GameNotesField, GameScoreFields } from "@/components/game-page-fields";
 import { SubsToggle } from "@/components/subs-toggle";
 import { EXPERIENCE_LEVELS_BY_TEAM_TYPE, TeamType } from "@/lib/db/schema";
 import { gameOutcome } from "@/lib/game-record";
@@ -97,6 +98,10 @@ export default async function GameDayPage({
         slots={slots}
       />
       <OfflineBanner gameId={gameId} />
+      <AutosaveProvider>
+      <div className="flex justify-end">
+        <SaveBadge />
+      </div>
 
       <section className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-col gap-1">
@@ -121,134 +126,25 @@ export default async function GameDayPage({
             </span>
           )}
         </div>
-        <form action={setGameResult} className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="teamId" value={teamId} />
-          <input type="hidden" name="gameId" value={gameId} />
-          <div className="flex flex-col gap-1">
-            <label htmlFor="our-score" className="text-xs font-medium text-slate-600">
-              Our score
-            </label>
-            <input
-              id="our-score"
-              type="number"
-              name="ourScore"
-              min={0}
-              max={999}
-              inputMode="numeric"
-              defaultValue={game.ourScore ?? ""}
-              className="w-20 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="opp-score" className="text-xs font-medium text-slate-600">
-              {game.opponent ? `${game.opponent} score` : "Opponent score"}
-            </label>
-            <input
-              id="opp-score"
-              type="number"
-              name="opponentScore"
-              min={0}
-              max={999}
-              inputMode="numeric"
-              defaultValue={game.opponentScore ?? ""}
-              className="w-20 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </div>
-          <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
-            <input type="checkbox" name="isFriendly" defaultChecked={game.isFriendly} className="h-4 w-4" />
-            Friendly (doesn&rsquo;t count toward record)
-          </label>
-          <SubmitButton variant="secondary" pendingLabel="Saving…">
-            Save score
-          </SubmitButton>
-        </form>
+        <GameScoreFields
+          teamId={teamId}
+          gameId={gameId}
+          ourScore={game.ourScore}
+          opponentScore={game.opponentScore}
+          isFriendly={game.isFriendly}
+          opponentName={game.opponent}
+        />
       </section>
 
       <section className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
-        <form action={updateGame} className="flex flex-1 flex-wrap items-end gap-3">
-          <input type="hidden" name="teamId" value={teamId} />
-          <input type="hidden" name="gameId" value={gameId} />
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Date</label>
-            <input
-              type="date"
-              name="date"
-              defaultValue={game.date}
-              required
-              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Opponent</label>
-            <input
-              name="opponent"
-              defaultValue={game.opponent ?? ""}
-              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </div>
-          {seasons.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-slate-600">Season</label>
-              <select
-                name="seasonId"
-                defaultValue={game.seasonId ?? ""}
-                className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-              >
-                <option value="">No season</option>
-                {seasons.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {tournaments.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-slate-600">Tournament</label>
-              <select
-                name="tournamentId"
-                defaultValue={game.tournamentId ?? ""}
-                className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-              >
-                <option value="">No tournament</option>
-                {tournaments.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <GameFormatSelect
-            teamId={teamId}
-            gameId={gameId}
-            initialFormat={game.format}
-            fieldLabel={fieldFormatLabel(team.gender)}
-          />
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Game film link</label>
-            <input
-              name="filmUrl"
-              defaultValue={game.filmUrl ?? ""}
-              placeholder="https://…"
-              className="w-48 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Film link 2 (if split)</label>
-            <input
-              name="filmUrl2"
-              defaultValue={game.filmUrl2 ?? ""}
-              placeholder="https://…"
-              className="w-48 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-            />
-          </div>
-          <input type="hidden" name="notes" value={game.notes} />
-          <SubmitButton variant="secondary" pendingLabel="Saving…">
-            Save
-          </SubmitButton>
-        </form>
+        <GameDetailsFields
+          teamId={teamId}
+          gameId={gameId}
+          game={game}
+          seasons={seasons.map((x) => ({ id: x.id, name: x.name }))}
+          tournaments={tournaments.map((x) => ({ id: x.id, name: x.name }))}
+          fieldFormatLabel={fieldFormatLabel(team.gender)}
+        />
         {game.filmUrl && (
           <a
             href={ensureHttpUrl(game.filmUrl)}
@@ -289,33 +185,9 @@ export default async function GameDayPage({
           {formatAllowsSubs(game.format) && <SubsToggle teamId={teamId} gameId={gameId} initialOn={game.subs} />}
           <LineupBoard teamId={teamId} gameId={gameId} format={game.format} slots={slots} roster={displayRoster} canEdit />
 
-          <form action={updateGame} className="mt-4">
-            <input type="hidden" name="teamId" value={teamId} />
-            <input type="hidden" name="gameId" value={gameId} />
-            <input type="hidden" name="date" value={game.date} />
-            <input type="hidden" name="opponent" value={game.opponent ?? ""} />
-            <input type="hidden" name="seasonId" value={game.seasonId ?? ""} />
-            <input type="hidden" name="format" value={game.format} />
-            <input type="hidden" name="tournamentId" value={game.tournamentId ?? ""} />
-            <input type="hidden" name="filmUrl" value={game.filmUrl ?? ""} />
-            <input type="hidden" name="filmUrl2" value={game.filmUrl2 ?? ""} />
-            <label htmlFor="game-notes" className="mb-1 block text-xs font-medium text-slate-600">
-              Notes
-            </label>
-            <textarea
-              id="game-notes"
-              name="notes"
-              defaultValue={game.notes}
-              rows={3}
-              placeholder="Reminders for game day - subs every quarter, watch their fast break, etc. Shows up on the printed lineup sheet too."
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-            />
-            <div className="mt-2">
-              <SubmitButton variant="secondary" pendingLabel="Saving…">
-                Save notes
-              </SubmitButton>
-            </div>
-          </form>
+          <div className="mt-4">
+            <GameNotesField teamId={teamId} gameId={gameId} notes={game.notes} />
+          </div>
         </section>
 
         <section className="lg:sticky lg:top-6">
@@ -327,6 +199,7 @@ export default async function GameDayPage({
           </div>
         </section>
       </div>
+      </AutosaveProvider>
     </div>
   );
 }
